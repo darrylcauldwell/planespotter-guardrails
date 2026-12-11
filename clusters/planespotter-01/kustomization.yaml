@@ -7,4 +7,6 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - waf/hostrule-planespotter.yaml
-  - netpol/default-deny.yaml
+  # netpol/default-deny.yaml is staged but NOT synced yet: the baseline deny is
+  # still the app estate's (planespotter ai/default-deny/). Add it here only when
+  # it is removed there — two owners of one ClusterNetworkPolicy fight.
