@@ -1,0 +1,10 @@
+# The security admin's guardrails for planespotter-01, in one place so the Argo
+# Application can sync them as a unit. Per-cluster overlays (a second cluster, a
+# different FQDN) go in sibling directories, each with its own kustomization —
+# Kustomize is for variants WITHIN this estate, never for merging with the app
+# estate (that seam is the live namespace, not a render).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - waf/hostrule-planespotter.yaml
+  - netpol/default-deny.yaml

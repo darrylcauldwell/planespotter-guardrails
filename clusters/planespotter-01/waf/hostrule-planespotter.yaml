@@ -1,0 +1,17 @@
+# Attaches Avi's built-in OWASP CRS policy (System-WAF-Policy) to Planespotter's
+# virtual service. AKO turns the app's Ingress into an Avi virtual service; this
+# HostRule, matched on the app's FQDN, tells the Service Engine to run the WAF on
+# it. The policy is referenced by name only — the policy object and its mode
+# (detection vs enforcement) live on the Avi controller, set there, not here.
+# apiVersion is the version this cluster's AKO serves; v1beta1 is what the lab's
+# AKO accepted (bump if AKO serves a newer stored version).
+apiVersion: ako.vmware.com/v1beta1
+kind: HostRule
+metadata:
+  name: planespotter-waf
+  namespace: planespotter-ai
+spec:
+  virtualhost:
+    fqdn: planespotter.workloads.lab.dreamfold.dev
+    fqdnType: Exact
+    wafPolicy: System-WAF-Policy

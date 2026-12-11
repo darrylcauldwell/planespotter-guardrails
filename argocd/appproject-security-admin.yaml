@@ -1,0 +1,39 @@
+# The security admin's lane, enforced by Argo CD. This AppProject may sync ONLY
+# the guardrails repo, ONLY into Planespotter's namespace, and ONLY the two
+# security resource kinds — it deliberately does NOT whitelist Deployment,
+# Service, etc., so a commit here can never deploy an app. The developer's
+# AppProject is the mirror image: it admits the app kinds and not these. That is
+# separation of duties as a cluster control, not a convention.
+#
+# FILL before bootstrapping: the Argo CD instance namespace (metadata.namespace),
+# the guardrails repo URL (sourceRepos), and the destination cluster server.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: security-admin
+  namespace: argocd          # FILL: the Argo CD (Supervisor Service) instance namespace
+spec:
+  description: Planespotter's security-admin guardrails (WAF HostRule, baseline deny)
+  sourceRepos:
+    - https://github.com/<owner>/planespotter-guardrails.git   # FILL
+  destinations:
+    - server: https://<planespotter-01-api-server>             # FILL: the registered cluster
+      namespace: planespotter-ai
+  # Namespaced security resources this project may manage — and only these.
+  namespaceResourceWhitelist:
+    - group: ako.vmware.com
+      kind: HostRule
+  # Cluster-scoped security resources (the Antrea baseline deny is cluster-scoped).
+  clusterResourceWhitelist:
+    - group: crd.antrea.io
+      kind: ClusterNetworkPolicy
+  # RBAC: who may act in this project. Bind the security-admin Keycloak group here
+  # (sync/override); the developer group is bound only on the app project.
+  roles:
+    - name: security-admin
+      description: Commit and sync Planespotter's guardrails
+      policies:
+        - p, proj:security-admin:security-admin, applications, sync, security-admin/*, allow
+        - p, proj:security-admin:security-admin, applications, override, security-admin/*, allow
+      groups:
+        - <keycloak-security-admin-group>                      # FILL

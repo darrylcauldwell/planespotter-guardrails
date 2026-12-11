@@ -1,0 +1,30 @@
+# Reconciles the guardrails from Git into planespotter-ai, in the security-admin
+# project (which fences what it may apply). Automated sync with prune + selfHeal:
+# a drift or a hand-edit in the cluster is reverted to what Git says — the whole
+# point of moving the guardrails off imperative kubectl.
+#
+# Do NOT create this while the dda-vcf phase-7 `waf` play still applies the same
+# HostRule: two owners would fight over it. Bootstrap this only after the cutover
+# (play's apply removed, app estate's default-deny component dropped).
+#
+# FILL: the Argo CD instance namespace, the repo URL, and the destination server.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: planespotter-guardrails
+  namespace: argocd          # FILL: the Argo CD instance namespace
+spec:
+  project: security-admin
+  source:
+    repoURL: https://github.com/<owner>/planespotter-guardrails.git   # FILL
+    targetRevision: main
+    path: clusters/planespotter-01
+  destination:
+    server: https://<planespotter-01-api-server>                      # FILL
+    namespace: planespotter-ai
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
