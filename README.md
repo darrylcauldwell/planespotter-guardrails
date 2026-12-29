@@ -1,44 +1,54 @@
 # planespotter-guardrails
 
-The **security admin's** GitOps estate for Planespotter — separate from the
-developer's app estate (`planespotter`, branch `vcf`), so the two flow to the
-cluster in their own lanes:
-
-- the **developer** commits the app (Deployments, Services, ConfigMaps) to the
-  app estate; their Argo CD `AppProject` cannot admit a `NetworkPolicy`.
-- the **security admin** commits guardrails (the WAF `HostRule`, the baseline
-  deny) here; this estate's `AppProject` cannot admit a `Deployment`.
-
-Both reconcile into the same namespace (`planespotter-ai`); the cluster API is
-the referee. Nothing is merged — each estate owns disjoint resource kinds.
+The **security admin's** GitOps estate for Planespotter, separate from the
+developer's app estate (`planespotter`, branch `vcf`), so the two reach the
+cluster in their own lanes and reconcile into the same namespace,
+`planespotter-ai`. Each estate owns resource kinds the other does not, so
+nothing is merged: the cluster API is the referee.
 
 ## What it holds
 
-| Path | Resource | Owns |
+| Path | Resource | Synced |
 |---|---|---|
-| `clusters/planespotter-01/waf/hostrule-planespotter.yaml` | `HostRule` (`ako.vmware.com`) | attaches Avi's `System-WAF-Policy` to the app's virtual service |
-| `clusters/planespotter-01/netpol/default-deny.yaml` | `ClusterNetworkPolicy` (`crd.antrea.io`) | the baseline deny for `planespotter-ai` |
+| `clusters/planespotter-01/waf/hostrule-planespotter.yaml` | `HostRule` (`ako.vmware.com`) attaching Avi's `System-WAF-Policy` to the app's virtual service | Yes |
+| `clusters/planespotter-01/netpol/default-deny.yaml` | `ClusterNetworkPolicy` (`crd.antrea.io`), a baseline deny for `planespotter-ai` | No: staged only (below) |
 
-## What it does NOT hold (stays API-driven, not GitOps)
-
-- **The Avi WAF policy itself and its mode** (detection ↔ enforcement) — an Avi
-  *controller* setting with no Kubernetes API behind it. The `HostRule` only
-  *references* the policy by name; the mode is a day-2 action on the controller.
-- **The vDefend distributed-firewall guardrails** — pushed to the cluster by NSX
-  (vDefend) from the security admin's NSX policy, not from Git. They land as
-  Antrea policies the NSX controller owns; this estate must not also manage them.
+`clusters/planespotter-01/kustomization.yaml` names what is synced.
 
 ## How it reconciles
 
-`argocd/appproject-security-admin.yaml` + `argocd/application-planespotter-guardrails.yaml`
-are applied once (by the platform bootstrap). After that, a commit here is the
-only way the guardrails change — Argo CD syncs it; no `kubectl`.
+The lab's build, [dda-vcf](https://github.com/darrylcauldwell/dda-vcf), makes
+the Argo CD objects in the tenant's Argo CD instance when
+`vks_planespotter_waf_gitops` is on, as it is by default
+(`ansible/roles/vcfa_argocd/tasks/guardrails.yml`):
 
-## Status
+- the AppProject `security-admin`, whose only source is this repository,
+  whose only destination is `planespotter-ai` on Planespotter's cluster, and
+  which admits only `HostRule` and Antrea `ClusterNetworkPolicy`, so a commit
+  here can never deploy an application;
+- the Application `planespotter-01-guardrails`, which syncs
+  `clusters/planespotter-01` from `main`, automated with prune and self-heal,
+  so a change made in the cluster is reverted to what Git says.
 
-**Scaffold — not yet wired.** The phase-7 `waf` play in `dda-vcf` still applies
-the `HostRule` imperatively, and the baseline deny still lives in the app estate
-(`planespotter` `ai/default-deny/`). Cutover (one owner, not two) is a deliberate
-step: remove the play's `kubectl apply`, drop the component from the app estate,
-then bootstrap the Argo `Application` here. Do not sync this estate while the
-play still applies the same `HostRule` — two owners would fight over it.
+A commit here is how the guardrails change. The build's `waf` play no longer
+applies the `HostRule` while this estate owns it.
+
+## What it does not hold
+
+- **The Avi WAF policy and its mode** (detection or enforcement): Avi
+  controller settings with no Kubernetes API, which the build's `waf` play
+  sets. The `HostRule` names the policy only.
+- **The vDefend distributed-firewall guardrails**, which NSX pushes into the
+  cluster from the security admin's NSX policy as Antrea policies NSX owns.
+  This estate must not also manage them.
+- **The developer's rules**, in the app estate. Its Application is in Argo
+  CD's `default` project, which admits any kind: only this lane is fenced.
+
+## The baseline deny
+
+The baseline deny is the platform engineer's, the component `ai/default-deny/`
+in the app estate, which the build names in the app's Application. The copy
+here is staged and not synced: syncing it from both estates would have two
+owners fight over one `ClusterNetworkPolicy`. It moves here only by moving it
+in both: added to `kustomization.yaml` here in the same change that takes the
+component out of the app's Application.

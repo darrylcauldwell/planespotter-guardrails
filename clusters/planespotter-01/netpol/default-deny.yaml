@@ -4,9 +4,10 @@
 # app's own NetworkPolicies — so it decides only what those leave. A node always
 # reaches its own pods, so kubelet probes are unaffected.
 #
-# This is the security admin's rule, so it lives here, not in the app estate.
-# Moved from the app estate's `ai/default-deny/` component at cutover; do not run
-# it from both.
+# Staged, not synced: the baseline deny is the platform engineer's, the app
+# estate's `ai/default-deny/` component. It moves here only by moving it in both:
+# named in kustomization.yaml in the same change that takes the component out of
+# the app's Application, so one owner holds it.
 apiVersion: crd.antrea.io/v1beta1
 kind: ClusterNetworkPolicy
 metadata:
